@@ -60,7 +60,7 @@ async function crearCita({ id_interesado, id_propiedad, fecha, hora, notas = nul
     const [[interesado]] = await conexion.execute('SELECT id_interesado FROM interesados WHERE id_interesado = ?', [id_interesado]);
     if (!interesado) throw fallo('Cliente interesado no encontrado', 404);
     const [[repetida]] = await conexion.execute(`SELECT id_solicitud FROM solicitudes_contacto WHERE fk_interesado = ? AND fk_propiedad = ? AND estado IN ('programada','reprogramada') AND fecha_contacto >= NOW() - INTERVAL 1 DAY`, [id_interesado, id_propiedad]);
-    if (repetida) throw fallo('Ya existe una cita activa de este cliente para este inmueble', 409);
+    if (repetida) throw fallo('Ya tienes una cita activa para este inmueble. Usa tu código de gestión para consultarla, cambiarla o cancelarla.', 409);
     const agente = await asignarAsesor(conexion, f, h, { soloAgente });
     const codigo = generarCodigo();
     const [r] = await conexion.execute('INSERT INTO solicitudes_contacto (fk_interesado, fk_propiedad, fk_agente, fecha_contacto, codigo_gestion, notas, origen) VALUES (?,?,?,?,?,?,?)',

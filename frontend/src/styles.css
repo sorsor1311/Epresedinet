@@ -226,3 +226,9 @@ h1,h2,h3,h4,p{margin:0}a{color:var(--azul)}
 [data-tema="oscuro"] :is(.campo,.dato,.nav a,.sub,.inm-info,.modal-cab,.usuario-btn,.menu-flot button){color:var(--texto)}
 [data-tema="oscuro"] .btn:not(.sec):not(.ghost):not(.oro):not(.peligro){background:#285c9e;color:white}
 [data-tema="oscuro"] .btn.ghost:hover{background:var(--borde-2);color:var(--texto)}
+
+[data-tema="oscuro"] :is(.buscador-hero,.seccion.alt,.tipo-card,.chat-hilo,.tarjeta-form,.confirmacion,.cuenta-cab,.dia,.rejilla,.nav,.res){background:var(--surface);color:var(--texto);border-color:var(--borde)}
+[data-tema="oscuro"] :is(.acceso-form h1,.sec-cab h2,.pagina-cab h1,.inm h3,.res h4,.cal-barra h2,.cuenta-cab h1,.tipo-card h3){color:var(--texto)}
+[data-tema="oscuro"] :is(.dia.fuera,.dia:hover,.rej-cab>div,.rej-col.hoy){background:var(--bg);color:var(--muted)}
+[data-tema="oscuro"] :is(.ev,.ev-mini){background:color-mix(in srgb,var(--c,var(--azul)) 25%,var(--surface));color:var(--texto)}
+[data-tema="oscuro"] :is(.toast,.codigo,.campo select option){background:var(--surface);color:var(--texto);border-color:var(--borde)}

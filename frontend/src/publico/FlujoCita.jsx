@@ -5,13 +5,13 @@ import { Campo, useToast } from '../ui.jsx';
 import SelectorHorario from './SelectorHorario.jsx';
 
 /** RF005 + RF006 + RF007 + RF008: datos del interesado, horario y confirmación con asesor asignado. */
-export default function FlujoCita({ propiedad, interesadoId, onInteresado, onListo }) {
+export default function FlujoCita({ propiedad, interesadoId, onInteresado, onListo, modalidadInicial }) {
   const toast = useToast();
   const [paso, setPaso] = useState(interesadoId ? 'horario' : 'datos');
   const [id, setId] = useState(interesadoId || null);
   const [hora, setHora] = useState({ fecha: '', hora: '' });
   const [tipoPersona, setTipoPersona] = useState('');
-  const [modalidad, setModalidad] = useState('');
+  const [modalidad, setModalidad] = useState(() => modalidadInicial === 'compra' && Number(propiedad.precio_venta) > 0 ? 'venta' : modalidadInicial === 'arriendo' && Number(propiedad.precio_arrendamiento) > 0 ? 'arriendo' : '');
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
 

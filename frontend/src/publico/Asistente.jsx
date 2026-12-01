@@ -122,7 +122,7 @@ export default function Asistente({ tipos }) {
   async function contacto(p) {
     yo(`Quiero que me contacten por: ${p.direccion}`); setPaso('espera');
     await decir(interesado ? '¡Genial! Ya tengo tus datos. Elige el día y la hora para que te contacte un asesor:' : '¡Genial! Para coordinar con un asesor necesito unos datos tuyos.');
-    agregar({ de: 'bot', tipo: 'cita', propiedad: p }); setPaso('cita');
+    agregar({ de: 'bot', tipo: 'cita', propiedad: p, modalidad: p.modalidad || filtros.modalidad }); setPaso('cita');
   }
   async function citaLista(c) {
     agregar({ de: 'bot', tipo: 'confirmacion', cita: c });
@@ -153,7 +153,7 @@ export default function Asistente({ tipos }) {
             ? <div key={m.id} className="resultados">{m.lista.map(p => <Resultado key={p.id_propiedad} p={p} tipo={tipoDe(p)} onDetalle={setDetalle} onContacto={contacto}/>)}</div>
             : m.tipo === 'cita'
               ? <div key={m.id} className="tarjeta-form"><h4>Cita para {m.propiedad.direccion}</h4><p>{interesado ? 'Elige fecha y hora.' : 'Tus datos solo se usan para contactarte sobre este inmueble.'}</p>
-                  <FlujoCita propiedad={m.propiedad} interesadoId={interesado} onInteresado={setInteresado} onListo={citaLista}/></div>
+                  <FlujoCita propiedad={m.propiedad} modalidadInicial={m.modalidad === 'venta' ? 'compra' : m.modalidad} interesadoId={interesado} onInteresado={setInteresado} onListo={citaLista}/></div>
               : <ConfirmacionCita key={m.id} cita={m.cita} onGestionar={() => setGestionar(true)}/>)}
         {escribiendo && <div className="msg"><div className="avatar"><Bot size={16}/></div><div className="burbuja escribiendo"><i/><i/><i/></div></div>}
       </div>

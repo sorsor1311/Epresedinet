@@ -78,7 +78,8 @@ exports.listar = ejecutar(async (req, res) => {
   const propio = await C.agenteDe(req.usuario), cond = [], val = [];
   if (propio) { cond.push('s.fk_agente = ?'); val.push(propio); } else if (Number(req.query.agente)) { cond.push('s.fk_agente = ?'); val.push(Number(req.query.agente)); }
   if (C.ESTADOS_CITA.includes(req.query.estado)) { cond.push('s.estado = ?'); val.push(req.query.estado); }
-  const [filas] = await pool.query(`${C.SELECT_CITA}${cond.length ? ' WHERE ' + cond.join(' AND ') : ''} ORDER BY s.fecha_contacto DESC LIMIT 500`, val);
+  if (req.query.codigo) { cond.push('s.codigo_gestion = ?'); val.push(String(req.query.codigo).trim()); }
+  const [filas] = await pool.query(`${C.SELECT_CITA.replace('SELECT s.id_solicitud', 'SELECT s.codigo_gestion, s.id_solicitud')}${cond.length ? ' WHERE ' + cond.join(' AND ') : ''} ORDER BY s.fecha_contacto DESC LIMIT 500`, val);
   res.json({ success: true, data: filas });
 });
 
