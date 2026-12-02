@@ -63,11 +63,56 @@ exports.calendario = ejecutar(async (req, res) => {
   const [visitas] = await pool.query(`SELECT v.id_visita, v.fecha, v.fk_agente, a.nombre AS agente, c.nombre AS cliente, p.id_propiedad, p.direccion AS propiedad
     FROM visitas v JOIN agentes a ON a.id_agente = v.fk_agente JOIN clientes c ON c.id_cliente = v.fk_cliente JOIN propiedades p ON p.id_propiedad = v.fk_propiedad
     WHERE v.fecha >= ? AND v.fecha < ?${filtro ? ' AND v.fk_agente = ?' : ''} ORDER BY v.fecha`, [desde, sumarDias(hasta, 1), ...extra]);
+  const [visitasTecnicas] = await pool.query(
+    `SELECT v.id_visita, v.fk_solicitud,
+            v.fk_agente, v.fecha_inicio, v.fecha_fin,
+            v.estado, v.observaciones,
+            v.motivo_cancelacion,
+            a.nombre AS agente,
+            s.codigo, s.servicio,
+            s.nombre AS cliente,
+            s.correo, s.telefono,
+            s.direccion, s.municipio,
+            s.barrio, s.tipo_inmueble
+       FROM visitas_servicios v
+       JOIN solicitudes_servicios s
+         ON s.id = v.fk_solicitud
+       JOIN agentes a
+         ON a.id_agente = v.fk_agente
+      WHERE v.fecha_inicio >= ?
+        AND v.fecha_inicio < ?
+        ${filtro ? 'AND v.fk_agente = ?' : ''}
+      ORDER BY v.fecha_inicio`,
+    [desde, sumarDias(hasta, 1), ...extra]
+  );
+
   const [disponibilidad] = await pool.query(`SELECT h.fk_agente, a.nombre AS agente, h.dia_semana, TIME_FORMAT(h.hora_inicio,'%H:%i') AS hora_inicio, TIME_FORMAT(h.hora_fin,'%H:%i') AS hora_fin
     FROM horarios_asesor h JOIN agentes a ON a.id_agente = h.fk_agente WHERE h.activo = 1 AND a.activo = 1${filtro ? ' AND h.fk_agente = ?' : ''}`, extra);
   const [agentes] = await pool.query(`SELECT id_agente, nombre, activo FROM agentes${propio ? ' WHERE id_agente = ?' : ''} ORDER BY nombre`, propio ? [propio] : []);
   const fin = inicio => `${String(inicio).slice(0, 10)} ${aHora(aMinutos(String(inicio).slice(11, 16)) + DURACION_MIN)}`;
   const eventos = [
+    ...visitasTecnicas.map(v => ({
+      id: `vt${v.id_visita}`,
+      tipo: 'visita_servicio',
+      id_visita: v.id_visita,
+      id_servicio: v.fk_solicitud,
+      codigo: v.codigo,
+      servicio: v.servicio,
+      inicio: v.fecha_inicio,
+      fin: v.fecha_fin,
+      estado: v.estado,
+      id_agente: v.fk_agente,
+      agente: v.agente,
+      cliente: v.cliente,
+      correo: v.correo,
+      telefono: v.telefono,
+      propiedad: v.direccion || v.servicio,
+      municipio: v.municipio,
+      barrio: v.barrio,
+      tipo_inmueble: v.tipo_inmueble,
+      notas: v.observaciones,
+      motivo_cancelacion: v.motivo_cancelacion
+    })),
     ...citas.map(c => ({ id: `c${c.id_solicitud}`, tipo: 'cita', id_solicitud: c.id_solicitud, inicio: c.fecha_contacto, fin: fin(c.fecha_contacto), estado: c.estado, id_agente: c.fk_agente, agente: c.agente, cliente: c.cliente, correo: c.correo, telefono: c.telefono, ocupacion: c.ocupacion, edad: c.edad, id_propiedad: c.fk_propiedad, propiedad: c.propiedad, tipo_inmueble: c.tipo, notas: c.notas, origen: c.origen })),
     ...visitas.map(v => ({ id: `v${v.id_visita}`, tipo: 'visita', inicio: v.fecha, fin: fin(v.fecha), estado: 'programada', id_agente: v.fk_agente, agente: v.agente, cliente: v.cliente, id_propiedad: v.id_propiedad, propiedad: v.propiedad }))
   ];
@@ -84,11 +129,43 @@ exports.listar = ejecutar(async (req, res) => {
 });
 
 exports.cambiarEstado = ejecutar(async (req, res) => {
-  if (!C.ESTADOS_CITA.includes(req.body.estado)) throw fallo('Estado inválido');
+  const estado = req.body.estado;
+
+  if (!C.ESTADOS_CITA.includes(estado)) {
+    throw fallo('Estado invalido');
+  }
+
   const c = await C.citaVisible(req.params.id, req.usuario);
-  await pool.execute('UPDATE solicitudes_contacto SET estado = ? WHERE id_solicitud = ?', [req.body.estado, c.id_solicitud]);
-  if (req.body.estado === 'cancelada' && c.estado !== 'cancelada') await notificar(c.correo, 'EPRESEDI: cambio en tu cita', mensajes.cambioCita({ nombre: c.cliente, propiedad: c.propiedad, accion: 'cancelada' }));
-  await auditar(req.usuario, 'estado', 'cita', c.id_solicitud, `${c.estado} → ${req.body.estado}`);
+  const propio = await C.agenteDe(req.usuario);
+
+  if (estado === c.estado) {
+    return res.json({ success: true });
+  }
+
+  const cambio = await C.cambiarEstadoCita(c, estado, propio);
+
+  if (cambio && estado === 'cancelada') {
+    await notificar(
+      c.correo,
+      'EPRESEDI: cambio en tu cita',
+      mensajes.cambioCita({
+        nombre: c.cliente,
+        propiedad: c.propiedad,
+        accion: 'cancelada'
+      })
+    ).catch(() => false);
+  }
+
+  if (cambio) {
+    await auditar(
+      req.usuario,
+      'estado',
+      'cita',
+      c.id_solicitud,
+      `${c.estado} -> ${estado}`
+    ).catch(() => {});
+  }
+
   res.json({ success: true });
 });
 

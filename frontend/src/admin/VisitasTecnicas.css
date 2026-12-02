@@ -1,0 +1,17 @@
+.ev.visita-tecnica,
+.ev-mini.visita-tecnica {
+  --c: #9333ea !important;
+  border-left: 3px solid #9333ea;
+}
+
+.ev.visita-tecnica.realizada,
+.ev-mini.visita-tecnica.realizada {
+  --c: #16865b !important;
+  border-left-color: #16865b;
+}
+
+.ev.visita-tecnica.cancelada,
+.ev-mini.visita-tecnica.cancelada {
+  opacity: .65;
+  border-left-color: #94a3b8;
+}

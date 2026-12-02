@@ -8,13 +8,24 @@ export const sesion = {
   cerrar() { sessionStorage.removeItem('token'); sessionStorage.removeItem('usuario'); }
 };
 
-export async function api(ruta, { metodo = 'GET', cuerpo, token = sesion.token() } = {}) {
+export async function api(ruta, { metodo = 'GET', cuerpo, token = sesion.token(), completa = false } = {}) {
   let respuesta;
   try {
     respuesta = await fetch(BASE + ruta, {
       method: metodo,
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-      ...(cuerpo !== undefined ? { body: JSON.stringify(cuerpo) } : {})
+      headers: {
+        ...(cuerpo instanceof FormData
+          ? {}
+          : { 'Content-Type': 'application/json' }),
+        ...(token ? { Authorization: 'Bearer ' + token } : {})
+      },
+      ...(cuerpo !== undefined
+        ? {
+            body: cuerpo instanceof FormData
+              ? cuerpo
+              : JSON.stringify(cuerpo)
+          }
+        : {})
     });
   } catch {
     throw new Error('No se pudo conectar con el servidor. Verifica tu conexión e inténtalo de nuevo.');
@@ -24,7 +35,7 @@ export async function api(ruta, { metodo = 'GET', cuerpo, token = sesion.token()
     if (respuesta.status === 401 && token) { sesion.cerrar(); window.dispatchEvent(new Event('sesion-expirada')); }
     throw new Error(json.message || json.error?.message || 'No se pudo completar la operación');
   }
-  return json.data ?? json;
+  return completa ? json : (json.data ?? json);
 }
 
 export async function subir(ruta, formData) {

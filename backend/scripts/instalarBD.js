@@ -39,6 +39,10 @@ function dividir(sql) {
   if (propietario) sql = sql.replace(/SET @propietario = '[^']*';/, `SET @propietario = '${propietario.replace(/'/g, '')}';`);
   const conexion = await mysql.createConnection({ host: env.db.host, port: env.db.port, user: env.db.user, password: env.db.password, charset: 'utf8mb4' });
   try {
+    if (path.basename(archivo) !== '01_instalar_esquema.sql') {
+      await conexion.changeUser({ database: env.db.database });
+    }
+
     for (const s of dividir(sql)) await conexion.query(s);
     console.log(`✔ ${path.basename(archivo)} ejecutado correctamente en ${env.db.host}:${env.db.port}`);
   } catch (e) {

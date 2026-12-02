@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { LayoutDashboard, CalendarDays, Inbox, Users, Building2, UserCheck, BarChart3, Bell, History, FileText, Wallet, Hammer, MapPinned, UserRound, Home, ShieldCheck, Menu, ChevronDown, LogOut, UserCog, Globe, ClipboardList, KeyRound, Briefcase } from 'lucide-react';
-import { api } from '../api.js';
+import { api, urlFoto } from '../api.js';
 import { usePeticion, Tema } from '../ui.jsx';
 
 const MENUS = {
@@ -15,7 +15,7 @@ const MENUS = {
   Agente: [
     ['Mi trabajo', [['resumen', 'Resumen del día', LayoutDashboard], ['calendario', 'Mi calendario', CalendarDays], ['citas', 'Mis citas', Inbox], ['interesados', 'Mis clientes', Users], ['asesores', 'Mi disponibilidad', UserCheck]]],
     ['Inventario', [['propiedades', 'Propiedades', Building2]]],
-    ['Operación', [['visitas', 'Visitas', MapPinned], ['remodelaciones', 'Remodelaciones', Hammer]]],
+    ['Operación', [['servicios', 'Mis solicitudes de servicios', Briefcase], ['visitas', 'Visitas', MapPinned], ['remodelaciones', 'Remodelaciones', Hammer]]],
     ['Seguimiento', [['reportes', 'Reportes y análisis', BarChart3], ['notificaciones', 'Notificaciones', Bell]]]
   ]
 };
@@ -55,7 +55,12 @@ export default function Shell({ usuario, seccion, ir, onSalir, irSitio, children
           {personal && <button className="icon-btn" title="Notificaciones" onClick={() => ir('notificaciones')}><Bell size={18}/>{n.datos > 0 && <span className="punto-n">{n.datos}</span>}</button>}
           <div className="usuario-menu" ref={ref}>
             <button className="usuario-btn" onClick={() => setMenuU(!menuU)} aria-haspopup="menu" aria-expanded={menuU}>
-              <span className="avatar-i">{String(nombre)[0]?.toUpperCase()}</span><div><b>{nombre}</b><small>{usuario.rol === 'Agente' ? 'Asesor' : usuario.rol}</small></div><ChevronDown size={15} color="#64768d"/></button>
+              <span className="avatar-i" style={{ overflow: 'hidden' }}>
+  {usuario.foto_url
+    ? <img src={urlFoto(usuario.foto_url)} alt=""
+        style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}/>
+    : String(nombre)[0]?.toUpperCase()}
+</span><div><b>{nombre}</b><small>{usuario.rol === 'Agente' ? 'Asesor' : usuario.rol}</small></div><ChevronDown size={15} color="#64768d"/></button>
             {menuU && <div className="menu-flot" role="menu">
               <button role="menuitem" onClick={() => { setMenuU(false); ir('perfil'); }}><UserCog size={16}/> Mi perfil y contraseña</button>
               <hr/>

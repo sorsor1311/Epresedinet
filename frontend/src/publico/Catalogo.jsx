@@ -32,7 +32,7 @@ export function TarjetaInmueble({ p, tipo, onVer }) {
     <button className="inm-btn" onClick={() => onVer(p)} aria-label={'Ver ' + p.direccion}>
     <div className="inm-foto"><FotoInmueble propiedad={p} tipo={tipo}/><div className="inm-tags"><Badge tono="info">{x.etiqueta}</Badge></div></div>
     <div className="inm-info">
-      <span className="inm-tipo">{tipo}</span><h3>{p.direccion}</h3>
+      <span className="inm-tipo">{tipo} · EPR-{p.id_propiedad}</span><h3>{p.direccion}</h3>
       <div className="inm-zona"><MapPin size={14}/> {p.zona || 'Ubicación registrada'}</div>
       <Especificaciones p={p}/><PrecioInmueble p={p}/>
     </div></button></article>;
@@ -81,22 +81,24 @@ export default function Catalogo({ propiedades, tipos, cargando, filtroInicial =
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
   const zonas = useMemo(() => [...new Set(propiedades.map(p => p.zona).filter(Boolean))].sort(), [propiedades]);
   const lista = useMemo(() => {
-    const q = f.q.trim().toLowerCase();
+    const normalizar = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    const q = normalizar(f.q.trim());
     const r = propiedades.filter(p => {
       const x = precioInmueble(p);
       if (f.tipo && String(p.fk_tipo_propiedad) !== f.tipo) return false;
       if (f.modalidad === 'venta' && !x.venta) return false;
       if (f.modalidad === 'arriendo' && !x.arriendo) return false;
       if (f.zona && p.zona !== f.zona) return false;
+      if (f.banos && (p.banos ?? -1) < Number(f.banos)) return false;
       if (f.hab && (p.habitaciones ?? -1) < Number(f.hab)) return false;
       if (f.max) { const ref = f.modalidad === 'arriendo' ? x.arriendo : f.modalidad === 'venta' ? x.venta : (x.venta ?? x.arriendo); if (ref == null || ref > Number(f.max)) return false; }
-      return !q || `${p.direccion} ${p.barrio || ''} ${p.zona || ''} ${p.descripcion || ''}`.toLowerCase().includes(q);
+      return !q || normalizar(`${p.direccion} ${p.barrio || ''} ${p.zona || ''} ${p.descripcion || ''} EPR-${p.id_propiedad}`).includes(q);
     });
     const precio = p => precioInmueble(p).venta ?? precioInmueble(p).arriendo ?? 0;
     if (f.orden === 'menor') r.sort((a, b) => precio(a) - precio(b)); if (f.orden === 'mayor') r.sort((a, b) => precio(b) - precio(a));
     return r;
   }, [propiedades, f]);
-  const hayFiltros = f.q || f.tipo || f.modalidad || f.zona || f.max || f.hab;
+  const hayFiltros = f.q || f.tipo || f.modalidad || f.zona || f.max || f.hab || f.banos;
   return <>
     <div className="pagina-cab"><div className="contenedor">
       <span className="ceja">Inventario disponible</span><h1>Casas, apartamentos, lotes y locales</h1>
@@ -106,6 +108,7 @@ export default function Catalogo({ propiedades, tipos, cargando, filtroInicial =
         <Campo etiqueta="Tipo"><select value={f.tipo} onChange={e => set('tipo', e.target.value)}><option value="">Todos</option>{Object.entries(tipos).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></Campo>
         <Campo etiqueta="Negociación"><select value={f.modalidad} onChange={e => set('modalidad', e.target.value)}><option value="">Venta o arriendo</option><option value="venta">Venta</option><option value="arriendo">Arriendo</option></select></Campo>
         <Campo etiqueta="Barrio / zona / municipio"><select value={f.zona} onChange={e => set('zona', e.target.value)}><option value="">Todas</option>{zonas.map(z => <option key={z}>{z}</option>)}</select></Campo>
+        <Campo etiqueta="Baños"><select value={f.banos || ''} onChange={e=>set('banos',e.target.value)}><option value="">Cualquiera</option>{[1,2,3,4].map(n=><option key={n} value={n}>{n}+</option>)}</select></Campo>
         <Campo etiqueta="Habitaciones"><select value={f.hab} onChange={e => set('hab', e.target.value)}><option value="">Cualquiera</option>{[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}+</option>)}</select></Campo>
       </div>
     </div></div>

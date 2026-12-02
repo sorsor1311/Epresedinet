@@ -10,7 +10,7 @@ const pool = mysql.createPool({
 });
 
 const TABLAS_REQUERIDAS = ['roles', 'usuarios', 'propiedades', 'tipo_propiedades', 'agentes', 'clientes', 'propietarios',
-  'interesados', 'solicitudes_contacto', 'horarios_asesor', 'busquedas', 'notificaciones', 'propiedad_fotos', 'auditoria'];
+  'interesados', 'solicitudes_contacto', 'horarios_asesor', 'busquedas', 'notificaciones', 'propiedad_fotos', 'auditoria', 'solicitudes_servicios', 'historial_servicios', 'visitas_servicios', 'ofertas_inmuebles', 'oferta_archivos', 'tokens_cuenta', 'servicio_archivos'];
 
 /** Verifica conexión y esquema. Devuelve una lista de problemas con la solución sugerida (vacía = todo bien). */
 async function diagnosticarBD() {

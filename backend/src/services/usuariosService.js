@@ -2,7 +2,7 @@ const bcrypt = require('bcrypt');
 const pool = require('../config/db');
 const { fallo, correoValido, telefonoValido } = require('../utils/errores');
 
-const ROLES = ['Administrador', 'Agente', 'Propietario', 'Cliente'];
+const ROLES = ['Administrador', 'Agente'];
 const TABLA_PERFIL = { Agente: 'agentes', Propietario: 'propietarios', Cliente: 'clientes' };
 const HORARIO_BASE = [[1, 2, 3, 4, 5], [['08:00', '12:00'], ['14:00', '18:00']]];
 

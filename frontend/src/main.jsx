@@ -41,20 +41,22 @@ function App() {
   const salir = useCallback((aviso = 'Sesión cerrada') => { sesion.cerrar(); setUsuario(null); location.hash = '/inicio'; if (aviso) toast(aviso, 'info'); }, [toast]);
   useEffect(() => { const f = () => salir('Tu sesión expiró. Inicia sesión de nuevo.'); window.addEventListener('sesion-expirada', f); return () => window.removeEventListener('sesion-expirada', f); }, [salir]);
 
-  const actualizarPerfil = p => setUsuario(u => { const nuevo = { ...(u || {}), nombre: p.nombre }; sessionStorage.setItem('usuario', JSON.stringify(nuevo)); return nuevo; });
+  const actualizarPerfil = p => setUsuario(u => { const nuevo = { ...(u || {}), nombre: p.nombre, correo: p.correo, foto_url: p.foto_url }; sessionStorage.setItem('usuario', JSON.stringify(nuevo)); return nuevo; });
   const ir = (destino, f = {}) => { setFiltros(f); location.hash = '/' + destino; };
   const irPanel = s => { location.hash = '/panel/' + s; };
   const entrar = async ({ token, usuario: u }) => {
     sesion.guardar(token, u);
     let completo = u;
-    try { const p = await api('/auth/me', { token }); completo = { ...u, nombre: p.nombre }; sesion.guardar(token, completo); } catch { /* usa los datos básicos */ }
+    try { const p = await api('/auth/me', { token }); completo = { ...u, nombre: p.nombre, correo: p.correo, foto_url: p.foto_url }; sesion.guardar(token, completo); } catch { /* usa los datos básicos */ }
     setUsuario(completo); toast(`Bienvenido/a, ${completo.nombre || completo.usuario}`);
     location.hash = '/panel/resumen';
   };
 
-  const [raiz, sub] = ruta.split('/');
+  const [raiz, sub, tokenAcceso] = ruta.split('/');
+  const enlaceCuenta = raiz === 'acceso' && ['correo','password'].includes(sub);
   const enPanel = raiz === 'panel' || raiz === 'admin';
-  useEffect(() => { if (usaPanel(usuario) && !enPanel) location.hash = '/panel/resumen'; }, [usuario, enPanel]);
+  useEffect(() => { if (usaPanel(usuario) && !enPanel && !enlaceCuenta) location.hash = '/panel/resumen'; }, [usuario, enPanel, enlaceCuenta]);
+  if (enlaceCuenta) return <Acceso key={ruta} modo={sub} token={tokenAcceso} onEntrar={entrar}/>;
   if (enPanel || usaPanel(usuario)) {
     return usaPanel(usuario)
       ? <Panel usuario={usuario} seccion={enPanel ? sub : 'resumen'} ir={irPanel} onSalir={() => salir()} irSitio={() => irPanel('resumen')} onPerfil={actualizarPerfil}/>

@@ -1,3 +1,4 @@
+import './VisitasTecnicas.css';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Mail, Phone, Briefcase, Home, UserRound, Clock, CheckCircle2, XCircle, CalendarClock, StickyNote } from 'lucide-react';
 import { api, MESES, DIAS, cap, ymd, deYmd, hoy, sumar, lunesDe, horaDe, minutosDe, fechaHora, ESTADO_CITA } from '../api.js';
@@ -52,8 +53,8 @@ export default function Calendario({ usuario }) {
   }, [vista, ref, agente, esAdmin, datos?.agentes]);
 
   return <div>
-    <div className="ph"><div><h1>{esAdmin ? 'Calendario de citas' : 'Mi calendario'}</h1>
-      <p>{esAdmin ? 'Agenda de todos los asesores. Las franjas verdes son horas en que cada asesor puede recibir citas.' : 'Tus citas con clientes y tus franjas de disponibilidad.'}</p></div>
+    <div className="ph"><div><h1>{esAdmin ? 'Calendario de citas y visitas' : 'Mi calendario'}</h1>
+      <p>{esAdmin ? 'Agenda de todos los asesores. Las franjas verdes son horas en que cada asesor puede recibir citas.' : 'Tus citas, visitas técnicas y franjas de disponibilidad.'}</p></div>
       <button className="btn" onClick={() => setNueva({ fecha: ymd(new Date()), hora: '' })}><Plus size={17}/> Nueva cita</button></div>
 
     <div className="cal-barra">
@@ -63,7 +64,7 @@ export default function Calendario({ usuario }) {
       <div className="seg" style={{ marginLeft: 'auto' }}>{[['mes', 'Mes'], ['semana', 'Semana'], ['dia', 'Día']].map(([k, t]) => <button key={k} className={vista === k ? 'activo' : ''} onClick={() => setVista(k)}>{t}</button>)}</div>
       {esAdmin && <select className="input" style={{ width: 'auto' }} value={agente} onChange={e => setAgente(e.target.value)} aria-label="Asesor"><option value="">Todos los asesores</option>{datos?.agentes.map(a => <option key={a.id_agente} value={a.id_agente}>{a.nombre}</option>)}</select>}
     </div>
-    <div className="cal-leyenda">
+    <div className="cal-leyenda"><span><i className="punto" style={{ background: "#9333ea" }}/>Visita técnica</span>
       {esAdmin && datos?.agentes.map(a => <span key={a.id_agente}><i className="punto" style={{ background: color(a.id_agente) }}/>{a.nombre}{!a.activo && ' (inactivo)'}</span>)}
       <span><i className="punto" style={{ background: 'var(--ok)' }}/>Atendida</span><span><i className="punto" style={{ background: '#aab6c3' }}/>Cancelada</span>
       {vista !== 'mes' && <label style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}><input type="checkbox" checked={verDisp} onChange={e => setVerDisp(e.target.checked)}/> Mostrar disponibilidad</label>}
@@ -75,7 +76,7 @@ export default function Calendario({ usuario }) {
     {datos && vista !== 'mes' && <Rejilla columnas={columnas} datos={datos} eventosDia={eventosDia} color={color} verDisp={verDisp} vista={vista} onEvento={setSel} onVacio={(fecha, hora, ag) => setNueva({ fecha, hora, agente: ag })}/>}
 
     {sel && <DetalleEvento ev={sel} esAdmin={esAdmin} color={color(sel.id_agente)} onCerrar={() => setSel(null)} onCambio={() => { setSel(null); cargar(); }}/>}
-    {nueva && <NuevaCita inicial={nueva} esAdmin={esAdmin} agentes={datos?.agentes || []} onCerrar={() => setNueva(null)} onCreada={() => { setNueva(null); cargar(); toast('Cita agendada y notificada'); }}/>}
+    {nueva && <NuevaCita inicial={nueva} esAdmin={esAdmin} agentes={datos?.agentes || []} onCerrar={() => setNueva(null)} onCreada={() => { setNueva(null); cargar(); toast('Cita agendada correctamente'); }}/>}
   </div>;
 }
 
@@ -86,7 +87,7 @@ function Mes({ ref_, eventosDia, color, abrirDia, onEvento }) {
     {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => <div key={d} className="dsem">{d}</div>)}
     {dias.map(d => { const f = ymd(d), ev = eventosDia(f); return <div key={f} role="button" tabIndex={0} className={'dia' + (d.getMonth() !== ref_.getMonth() ? ' fuera' : '') + (f === hoy() ? ' hoy' : '')} onClick={() => abrirDia(f)} onKeyDown={e => e.key === 'Enter' && abrirDia(f)}>
       <span className="num">{d.getDate()}</span>
-      {ev.slice(0, 3).map(e => <div key={e.id} className={'ev-mini ' + e.estado + (e.tipo === 'visita' ? ' visita' : '')} style={{ '--c': color(e.id_agente) }} onClick={x => { x.stopPropagation(); onEvento(e); }} title={`${horaDe(e.inicio)} ${e.cliente}`}>{horaDe(e.inicio)} {e.cliente}</div>)}
+      {ev.slice(0, 3).map(e => <div key={e.id} className={'ev-mini ' + e.estado + (e.tipo === 'visita_servicio' ? ' visita-tecnica' : e.tipo === 'visita' ? ' visita' : '')} style={{ '--c': color(e.id_agente) }} onClick={x => { x.stopPropagation(); onEvento(e); }} title={`${horaDe(e.inicio)} ${e.cliente}`}>{horaDe(e.inicio)} {e.tipo === 'visita_servicio' ? 'VT · ' : ''}{e.cliente}</div>)}
       {ev.length > 3 && <span className="mas">+{ev.length - 3} más</span>}</div>; })}
   </div>;
 }
@@ -117,8 +118,8 @@ function Rejilla({ columnas, datos, eventosDia, color, verDisp, vista, onEvento,
     {columnas.map(c => <div key={c.clave} className={'rej-col' + (c.fecha === hoy() ? ' hoy' : '')} style={{ height: horas.length * HH }}
       onClick={e => { const y = e.clientY - e.currentTarget.getBoundingClientRect().top; const min = Math.floor((y / HH) * 2) * 30 + H0 * 60; onVacio(c.fecha, `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`, c.agente); }}>
       {verDisp && franjas(c.fecha, c.agente).map((d, i) => { const a = Number(d.hora_inicio.slice(0, 2)) * 60 + Number(d.hora_inicio.slice(3)), b = Number(d.hora_fin.slice(0, 2)) * 60 + Number(d.hora_fin.slice(3)); return <div key={i} className="disp" style={{ top: top(a), height: ((b - a) / 60) * HH }} title={`${d.agente}: ${d.hora_inicio}–${d.hora_fin}`}/>; })}
-      {carriles(eventosDia(c.fecha).filter(e => !c.agente || e.id_agente === c.agente)).map(({ e, carril, total }) => { const a = minutosDe(e.inicio), b = minutosDe(e.fin); return <button key={e.id} className={'ev ' + e.estado + (e.tipo === 'visita' ? ' visita' : '')} style={{ top: top(a), height: Math.max(26, ((b - a) / 60) * HH - 2), '--c': color(e.id_agente), left: `calc(${(carril / total) * 100}% + 3px)`, right: `calc(${((total - carril - 1) / total) * 100}% + 3px)` }}
-        onClick={x => { x.stopPropagation(); onEvento(e); }} title={`${horaDe(e.inicio)} ${e.cliente} · ${e.agente}`}><b>{horaDe(e.inicio)} · {e.cliente}</b>{e.propiedad}</button>; })}
+      {carriles(eventosDia(c.fecha).filter(e => !c.agente || e.id_agente === c.agente)).map(({ e, carril, total }) => { const a = minutosDe(e.inicio), b = minutosDe(e.fin); return <button key={e.id} className={'ev ' + e.estado + (e.tipo === 'visita_servicio' ? ' visita-tecnica' : e.tipo === 'visita' ? ' visita' : '')} style={{ top: top(a), height: Math.max(26, ((b - a) / 60) * HH - 2), '--c': color(e.id_agente), left: `calc(${(carril / total) * 100}% + 3px)`, right: `calc(${((total - carril - 1) / total) * 100}% + 3px)` }}
+        onClick={x => { x.stopPropagation(); onEvento(e); }} title={`${horaDe(e.inicio)} ${e.cliente} · ${e.agente}`}><b>{horaDe(e.inicio)} · {e.cliente}</b>{e.tipo === 'visita_servicio' ? 'Visita técnica: ' + e.servicio : e.propiedad}</button>; })}
       {c.fecha === ymd(ahora) && ahora.getHours() >= H0 && ahora.getHours() < H1 && <div className="ahora" style={{ top: top(ahora.getHours() * 60 + ahora.getMinutes()) }}/>}
     </div>)}
   </div></div>;
@@ -130,6 +131,7 @@ function DetalleEvento({ ev, esAdmin, color, onCerrar, onCambio }) {
   const [hora, setHora] = useState({ fecha: '', hora: '' });
   const [ocupado, setOcupado] = useState(false);
   const cita = ev.tipo === 'cita';
+  const tecnica = ev.tipo === 'visita_servicio';
   async function estado(e) {
     if (e === 'cancelada' && !window.confirm('¿Cancelar esta cita? Se notificará al cliente.')) return;
     setOcupado(true);
@@ -138,11 +140,20 @@ function DetalleEvento({ ev, esAdmin, color, onCerrar, onCambio }) {
   }
   async function reprogramar() {
     setOcupado(true);
-    try { await api(`/atencion/citas/${ev.id_solicitud}/reprogramar`, { metodo: 'PATCH', cuerpo: hora }); toast('Cita reprogramada y cliente notificado'); onCambio(); }
+    try { await api(`/atencion/citas/${ev.id_solicitud}/reprogramar`, { metodo: 'PATCH', cuerpo: hora }); toast('Cita reprogramada correctamente'); onCambio(); }
     catch (err) { toast(err.message, 'error'); } finally { setOcupado(false); }
   }
-  return <Modal lateral titulo={cita ? 'Cita con cliente' : 'Visita programada'} subtitulo={fechaHora(ev.inicio) + ' – ' + horaDe(ev.fin)} onCerrar={onCerrar}>
-    <div style={{ display: 'flex', gap: 8, marginBottom: 18, flexWrap: 'wrap' }}><BadgeEstado estado={ev.estado}/>{ev.tipo === 'visita' && <Badge tono="info">Visita</Badge>}{ev.origen === 'interno' && <Badge>Agendada por el equipo</Badge>}</div>
+  return <Modal lateral titulo={cita ? 'Cita con cliente' : tecnica ? 'Visita técnica' : 'Visita inmobiliaria'} subtitulo={fechaHora(ev.inicio) + ' – ' + horaDe(ev.fin)} onCerrar={onCerrar}>
+    <div style={{ display: 'flex', gap: 8, marginBottom: 18, flexWrap: 'wrap' }}>{tecnica ? <Badge tono={ev.estado === "realizada" ? "ok" : ev.estado === "cancelada" ? "muted" : "info"}>{cap(ev.estado)}</Badge> : <BadgeEstado estado={ev.estado}/>}{ev.tipo === 'visita' && <Badge tono="info">Visita</Badge>}{ev.origen === 'interno' && <Badge>Agendada por el equipo</Badge>}</div>
+    {tecnica && <div className="tarjeta tarjeta-pad" style={{ marginBottom: 16 }}>
+      <Badge tono="info">Visita técnica</Badge>
+      <h3 style={{ marginTop: 10 }}>{ev.servicio}</h3>
+      <p><b>Solicitud:</b> {ev.codigo}</p>
+      <p><b>Municipio:</b> {ev.municipio || 'No indicado'}</p>
+      <p><b>Barrio:</b> {ev.barrio || 'No indicado'}</p>
+      {ev.motivo_cancelacion && <p><b>Cancelación:</b> {ev.motivo_cancelacion}</p>}
+      <small>Gestiona esta visita desde Solicitudes de servicios.</small>
+    </div>}
     <div className="det-lista">
       <div className="det-fila"><UserRound size={18}/><div><b>{ev.cliente}</b>{ev.edad && <small>{ev.edad} años</small>}</div></div>
       {ev.ocupacion && <div className="det-fila"><Briefcase size={18}/><div>{ev.ocupacion}</div></div>}

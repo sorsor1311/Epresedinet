@@ -58,7 +58,7 @@ exports.analisis = ejecutar(async (req, res) => {
 
 exports.csvCitas = ejecutar(async (_req, res) => {
   const [filas] = await pool.query(`${SELECT_CITA} ORDER BY s.fecha_contacto DESC`);
-  const celda = v => `"${String(v ?? '').replaceAll('"', '""')}"`;
+  const celda = v => { const t=String(v ?? ''); return '"'+(/^[\s]*[=+@-]|^[\t\r\n]/.test(t)?"'"+t:t).replaceAll('"','""')+'"'; };
   const cab = ['Fecha', 'Estado', 'Cliente', 'Correo', 'Teléfono', 'Ocupación', 'Inmueble', 'Asesor', 'Origen', 'Notas'];
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="citas-epresedi.csv"');

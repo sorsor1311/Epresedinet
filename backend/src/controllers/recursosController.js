@@ -2,7 +2,8 @@
 const pool = require('../config/db');
 const { fallo, ejecutar } = require('../utils/errores');
 const { agenteDe } = require('../services/citasService');
-const { crearCuenta } = require('../services/usuariosService');
+const { bloquearAgenda, asignarAsesor, interpretarFechaHora } = require('../services/agendaService');
+
 const { auditar } = require('../services/auditoriaService');
 
 const RECURSOS = {
@@ -31,18 +32,153 @@ function validar(nombre, d) {
   if (Object.hasOwn(d, 'telefono') && !/^\d{10}$/.test(String(d.telefono))) throw fallo('El teléfono debe contener 10 dígitos');
 }
 
+async function gestionarVisita(req, res, actualizar = false) {
+  const propio = await agenteDe(req.usuario);
+  const db = await pool.getConnection();
+
+  let id;
+
+  try {
+    await db.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+    await db.beginTransaction();
+    await bloquearAgenda(db);
+
+    let anterior = {};
+
+    if (actualizar) {
+      const [[fila]] = await db.execute(
+        'SELECT * FROM visitas WHERE id_visita = ? FOR UPDATE',
+        [req.params.id]
+      );
+
+      if (!fila || (propio && fila.fk_agente !== propio)) {
+        throw fallo('Visita no encontrada', 404);
+      }
+
+      anterior = fila;
+    }
+
+    const cliente = Number(
+      req.body.fk_cliente ?? anterior.fk_cliente
+    );
+
+    const propiedad = Number(
+      req.body.fk_propiedad ?? anterior.fk_propiedad
+    );
+
+    const agente = propio || Number(
+      req.body.fk_agente ?? anterior.fk_agente ?? 0
+    );
+
+    if (![cliente, propiedad].every(
+      n => Number.isSafeInteger(n) && n > 0
+    )) {
+      throw fallo('Selecciona un cliente y un inmueble');
+    }
+
+    if (!Number.isSafeInteger(agente) || agente < 0) {
+      throw fallo('Asesor invalido');
+    }
+
+    const valor = String(
+      req.body.fecha ?? anterior.fecha ?? ''
+    ).replace(' ', 'T');
+
+    const { fecha, hora } = interpretarFechaHora(valor);
+
+    const asignado = await asignarAsesor(
+      db, fecha, hora, {
+        soloAgente: agente || null,
+        excluirVisitaAntigua: actualizar
+          ? Number(req.params.id)
+          : 0
+      }
+    );
+
+    const inicio = `${fecha} ${hora}:00`;
+
+    if (actualizar) {
+      id = Number(req.params.id);
+
+      await db.execute(
+        `UPDATE visitas
+         SET fecha = ?, fk_cliente = ?,
+             fk_propiedad = ?, fk_agente = ?
+         WHERE id_visita = ?`,
+        [inicio, cliente, propiedad, asignado, id]
+      );
+    } else {
+      const [r] = await db.execute(
+        `INSERT INTO visitas
+         (fecha, fk_cliente, fk_propiedad, fk_agente)
+         VALUES (?,?,?,?)`,
+        [inicio, cliente, propiedad, asignado]
+      );
+
+      id = r.insertId;
+    }
+
+    await db.commit();
+
+  } catch (e) {
+    await db.rollback();
+    throw e;
+  } finally {
+    db.release();
+  }
+
+  await auditar(
+    req.usuario,
+    actualizar ? 'actualizar' : 'crear',
+    'visitas',
+    id
+  ).catch(() => {});
+
+  res.status(actualizar ? 200 : 201).json({
+    success: true,
+    data: { id_visita: id }
+  });
+}
+
 exports.listar = ejecutar(async (req, res) => {
+  if (req.params.recurso === 'visitas') {
+    const propio = await agenteDe(req.usuario);
+
+    if (propio) {
+      const [filas] = await pool.execute(
+        'SELECT * FROM visitas WHERE fk_agente = ? ORDER BY id_visita DESC LIMIT 500',
+        [propio]
+      );
+
+      return res.json({ success: true, data: filas });
+    }
+  }
   const r = recurso(req);
   const [filas] = await pool.query('SELECT * FROM ?? ORDER BY ?? DESC LIMIT 500', [r.tabla, r.id]);
   res.json({ success: true, data: filas });
 });
 exports.obtener = ejecutar(async (req, res) => {
+  if (req.params.recurso === 'visitas') {
+    const propio = await agenteDe(req.usuario);
+
+    if (propio) {
+      const [[fila]] = await pool.execute(
+        'SELECT * FROM visitas WHERE id_visita = ? AND fk_agente = ?',
+        [req.params.id, propio]
+      );
+
+      if (!fila) throw fallo('Visita no encontrada', 404);
+
+      return res.json({ success: true, data: fila });
+    }
+  }
   const r = recurso(req);
   const [filas] = await pool.query('SELECT * FROM ?? WHERE ?? = ?', [r.tabla, r.id, req.params.id]);
   if (!filas.length) throw fallo('Registro no encontrado', 404);
   res.json({ success: true, data: filas[0] });
 });
 exports.crear = ejecutar(async (req, res) => {
+  if (req.params.recurso === 'visitas') return gestionarVisita(req, res);
   const r = recurso(req);
   if (r.escritura === 'admin') throw fallo('Usa el registro de cuentas para crear este tipo de perfil', 400);
   validar(req.params.recurso, req.body);
@@ -53,6 +189,7 @@ exports.crear = ejecutar(async (req, res) => {
   res.status(201).json({ success: true, data: { [r.id]: x.insertId } });
 });
 exports.actualizar = ejecutar(async (req, res) => {
+  if (req.params.recurso === 'visitas') return gestionarVisita(req, res, true);
   const r = recurso(req);
   if (r.escritura === 'admin' && req.usuario.rol !== 'Administrador') throw fallo('Solo el administrador puede editar este recurso', 403);
   validar(req.params.recurso, req.body);
@@ -74,10 +211,66 @@ exports.eliminar = ejecutar(async (req, res) => {
 
 // El administrador registra propietarios (necesarios para asociar inmuebles) y clientes.
 const crearPerfil = rol => ejecutar(async (req, res) => {
-  const c = await crearCuenta({ rol, ...req.body });
-  await auditar(req.usuario, 'crear', rol.toLowerCase(), c.id_perfil, req.body.nombre);
-  res.status(201).json({ success: true, data: { id_perfil: c.id_perfil, vinculado: c.vinculado } });
+  if (req.usuario.rol !== 'Administrador') {
+    throw fallo('Acceso no autorizado', 403);
+  }
+
+  const nombre = String(req.body.nombre || '').trim();
+  const correo = String(req.body.correo || '').trim().toLowerCase();
+  const telefono = String(req.body.telefono || '').trim();
+  const profesion = String(req.body.profesion || '').trim();
+
+  if (
+    !nombre || nombre.length > 100 ||
+    correo.length > 150 ||
+    !/^\S+@\S+\.\S+$/.test(correo) ||
+    !/^\d{10}$/.test(telefono)
+  ) {
+    throw fallo('Revisa los datos personales');
+  }
+
+  if (rol === 'Cliente' &&
+      (!profesion || profesion.length > 50)) {
+    throw fallo('Indica una profesion valida');
+  }
+
+  const tabla = rol === 'Propietario'
+    ? 'propietarios'
+    : 'clientes';
+
+  const [previos] = await pool.query(
+    'SELECT correo FROM ?? WHERE correo = ? LIMIT 1',
+    [tabla, correo]
+  );
+
+  if (previos.length) {
+    throw fallo('Ya existe un registro con este correo', 409);
+  }
+
+  const [r] = rol === 'Propietario'
+    ? await pool.execute(
+        `INSERT INTO propietarios
+         (nombre, telefono, correo, fk_usuario)
+         VALUES (?,?,?,NULL)`,
+        [nombre, telefono, correo]
+      )
+    : await pool.execute(
+        `INSERT INTO clientes
+         (nombre, telefono, correo, profesion, fk_usuario)
+         VALUES (?,?,?,?,NULL)`,
+        [nombre, telefono, correo, profesion]
+      );
+
+  await auditar(
+    req.usuario, 'crear', tabla, r.insertId, nombre
+  ).catch(() => {});
+
+  res.status(201).json({
+    success: true,
+    data: { id_perfil: r.insertId, vinculado: false }
+  });
 });
+
 exports.crearPropietario = crearPerfil('Propietario');
 exports.crearCliente = crearPerfil('Cliente');
 

@@ -1,3 +1,4 @@
+const { bloquearAgenda } = require('../services/agendaService');
 const crypto = require('node:crypto');
 const pool = require('../config/db');
 const { fallo, correoValido } = require('../utils/errores');
@@ -23,8 +24,8 @@ const SELECT_CITA = `SELECT s.id_solicitud, s.fecha_contacto, s.estado, s.notas,
 
 async function agenteDe(usuario) {
   if (usuario?.rol !== 'Agente') return null;
-  const [[fila]] = await pool.execute('SELECT id_agente FROM agentes WHERE fk_usuario = ?', [usuario.id_usuario]);
-  if (!fila) throw fallo('Tu usuario no tiene un perfil de asesor asociado', 403);
+  const [[fila]] = await pool.execute('SELECT id_agente FROM agentes WHERE fk_usuario = ? AND activo = 1', [usuario.id_usuario]);
+  if (!fila) throw fallo('Tu usuario no tiene un perfil de asesor activo', 403);
   return fila.id_agente;
 }
 
@@ -53,7 +54,9 @@ async function crearCita({ id_interesado, id_propiedad, fecha, hora, notas = nul
   const { fecha: f, hora: h } = interpretarFechaHora(fecha, hora);
   const conexion = await pool.getConnection();
   try {
+    await conexion.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await conexion.beginTransaction();
+    await bloquearAgenda(conexion);
     const [[propiedad]] = await conexion.execute('SELECT id_propiedad, precio_venta, precio_arrendamiento FROM propiedades WHERE id_propiedad = ? AND estado = ?', [id_propiedad, 'disponible']);
     if (!propiedad) throw fallo('El inmueble ya no está disponible');
     if (modalidad && !(Number(modalidad === 'venta' ? propiedad.precio_venta : propiedad.precio_arrendamiento) > 0)) throw fallo('El inmueble no está disponible para esa negociación');
@@ -75,11 +78,17 @@ async function reprogramar(cita, { fecha, hora }, { soloAgente = null, permitirR
   const { fecha: f, hora: h } = interpretarFechaHora(fecha, hora);
   const conexion = await pool.getConnection();
   try {
+    await conexion.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await conexion.beginTransaction();
-    const [[actual]] = await conexion.execute('SELECT estado FROM solicitudes_contacto WHERE id_solicitud = ? FOR UPDATE', [cita.id_solicitud]);
+    await bloquearAgenda(conexion);
+    const [[actual]] = await conexion.execute('SELECT estado, fk_agente FROM solicitudes_contacto WHERE id_solicitud = ? FOR UPDATE', [cita.id_solicitud]);
     if (!actual || ['cancelada', 'atendida'].includes(actual.estado)) throw fallo('Esta cita ya está cerrada', 409);
+    if (soloAgente && Number(actual.fk_agente) !== Number(soloAgente)) {
+      throw fallo('Esta cita pertenece a otro asesor', 403);
+    }
+
     let agente;
-    try { agente = await asignarAsesor(conexion, f, h, { excluirSolicitud: cita.id_solicitud, soloAgente: soloAgente ?? cita.fk_agente }); }
+    try { agente = await asignarAsesor(conexion, f, h, { excluirSolicitud: cita.id_solicitud, soloAgente: soloAgente ?? actual.fk_agente }); }
     catch (e) {
       if (!permitirReasignar || soloAgente || e.statusCode !== 409) throw e;
       agente = await asignarAsesor(conexion, f, h, { excluirSolicitud: cita.id_solicitud });
@@ -91,10 +100,83 @@ async function reprogramar(cita, { fecha, hora }, { soloAgente = null, permitirR
   finally { conexion.release(); }
 }
 
+async function cambiarEstadoCita(cita, estado, propio = null) {
+  if (!['cancelada', 'atendida'].includes(estado)) {
+    throw fallo('Usa la reprogramacion para modificar el horario', 409);
+  }
+
+  const db = await pool.getConnection();
+
+  try {
+    await db.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+    await db.beginTransaction();
+    await bloquearAgenda(db);
+
+    const [[actual]] = await db.execute(
+      `SELECT estado, fk_agente, fecha_contacto
+       FROM solicitudes_contacto
+       WHERE id_solicitud = ? FOR UPDATE`,
+      [cita.id_solicitud]
+    );
+
+    if (!actual) {
+      throw fallo('Cita no encontrada', 404);
+    }
+
+    if (propio && Number(actual.fk_agente) !== Number(propio)) {
+      throw fallo('Esta cita pertenece a otro asesor', 403);
+    }
+
+    if (actual.estado === estado) {
+      await db.commit();
+      return false;
+    }
+
+    if (!['programada', 'reprogramada'].includes(actual.estado)) {
+      throw fallo('Esta cita ya esta cerrada', 409);
+    }
+
+    if (estado === 'atendida') {
+      const inicio = Date.parse(
+        String(actual.fecha_contacto).replace(' ', 'T') + '-05:00'
+      );
+
+      if (!Number.isFinite(inicio) || inicio > Date.now()) {
+        throw fallo('La cita todavia no ha comenzado', 409);
+      }
+    }
+
+    await db.execute(
+      'UPDATE solicitudes_contacto SET estado = ? WHERE id_solicitud = ?',
+      [estado, cita.id_solicitud]
+    );
+
+    await db.commit();
+    return true;
+
+  } catch (e) {
+    await db.rollback();
+    throw e;
+
+  } finally {
+    db.release();
+  }
+}
+
 async function cancelar(cita) {
-  if (['cancelada', 'atendida'].includes(cita.estado)) throw fallo('Esta cita ya está cerrada', 409);
-  await pool.execute('UPDATE solicitudes_contacto SET estado = ? WHERE id_solicitud = ?', ['cancelada', cita.id_solicitud]);
-  await notificar(cita.correo, 'EPRESEDI: cambio en tu cita', mensajes.cambioCita({ nombre: cita.cliente, propiedad: cita.propiedad, accion: 'cancelada' }));
+  const cambio = await cambiarEstadoCita(cita, 'cancelada');
+
+  if (cambio) {
+    await notificar(
+      cita.correo,
+      'EPRESEDI: cambio en tu cita',
+      mensajes.cambioCita({
+        nombre: cita.cliente,
+        propiedad: cita.propiedad,
+        accion: 'cancelada'
+      })
+    ).catch(() => false);
+  }
 }
 
 function validarInteresado({ nombre, edad, correo, ocupacion, telefono }) {
@@ -110,4 +192,4 @@ async function guardarInteresado(datos, idUsuario = null) {
   return r.insertId;
 }
 
-module.exports = { ESTADOS_CITA, SELECT_CITA, agenteDe, citaVisible, citaDelCliente, avisarCita, crearCita, reprogramar, cancelar, guardarInteresado };
+module.exports = { ESTADOS_CITA, SELECT_CITA, agenteDe, citaVisible, citaDelCliente, avisarCita, crearCita, reprogramar, cancelar, cambiarEstadoCita, guardarInteresado };

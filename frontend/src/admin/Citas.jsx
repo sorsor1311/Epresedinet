@@ -25,6 +25,6 @@ export default function Citas({ usuario }) {
         { t: 'Inmueble', f: c => <>{c.propiedad}<span className="sub">{c.tipo}</span></> },
         { t: 'Asesor', f: c => c.agente || '—' },
         { t: 'Estado', f: c => <BadgeEstado estado={c.estado}/> }]}
-      acciones={c => ['programada', 'reprogramada'].includes(c.estado) && <><button className="btn sm suave" onClick={() => cambiar(c, 'atendida')}>Atendida</button> <button className="btn sm peligro" onClick={() => cambiar(c, 'cancelada')}>Cancelar</button></>}/>
+      acciones={c => ['programada', 'reprogramada'].includes(c.estado) && <><button className="btn sm suave" disabled={!(Date.parse(String(c.fecha_contacto).replace(' ', 'T').slice(0, 16) + ':00-05:00') <= Date.now())} title="Disponible cuando comience la cita" onClick={() => cambiar(c, 'atendida')}>Atendida</button> <button className="btn sm peligro" onClick={() => cambiar(c, 'cancelada')}>Cancelar</button></>}/>
   </div>;
 }

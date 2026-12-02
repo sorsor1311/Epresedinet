@@ -3,7 +3,8 @@ import { Bot, Send, RotateCcw, MapPin, CalendarCheck, Sparkles, KeyRound } from 
 import { api, dinero, precioInmueble, sesion } from '../api.js';
 import { Modal, FotoInmueble, useToast } from '../ui.jsx';
 import FlujoCita, { ConfirmacionCita, GestionarCita } from './FlujoCita.jsx';
-import { SERVICIOS, SolicitarServicio } from './Servicios.jsx';
+import { SERVICIOS, SolicitarServicio, ConsultarServicio } from './Servicios.jsx';
+import OfrecerInmueble from './OfrecerInmueble.jsx';
 import { DetalleInmueble } from './Catalogo.jsx';
 
 const idSesion = (() => {
@@ -43,6 +44,8 @@ export default function Asistente({ tipos }) {
   const toast = useToast();
   const [mensajes, setMensajes] = useState([]);
   const [servicio, setServicio] = useState('');
+  const [ofrecer, setOfrecer] = useState(false);
+  const [consultarServicio, setConsultarServicio] = useState(false);
   const [paso, setPaso] = useState('inicio');
   const [escribiendo, setEscribiendo] = useState(false);
   const [filtros, setFiltros] = useState({ tipo: '', modalidad: '', zona: '', presupuesto: 0 });
@@ -158,7 +161,7 @@ export default function Asistente({ tipos }) {
         {escribiendo && <div className="msg"><div className="avatar"><Bot size={16}/></div><div className="burbuja escribiendo"><i/><i/><i/></div></div>}
       </div>
       <div className="chat-pie">
-        {paso === 'menu' && <div className="chips"><button className="chip" onClick={() => { yo('Buscar inmueble'); setPaso('tipo'); }}>Buscar inmueble para comprar o arrendar</button><button className="chip" onClick={() => setPaso('servicios')}>Consultar o solicitar servicios</button><button className="chip" onClick={() => setGestionar(true)}>Gestionar cita</button></div>}
+        {paso === 'menu' && <div className="chips"><button className="chip" onClick={() => { yo('Buscar inmueble'); setPaso('tipo'); }}>Buscar inmueble para comprar o arrendar</button><button className="chip" onClick={() => setOfrecer(true)}>Ofrecer mi inmueble</button><button className="chip" onClick={() => setPaso('servicios')}>Consultar o solicitar servicios</button><button className="chip" onClick={() => setGestionar(true)}>Gestionar cita</button><button className="chip" onClick={() => setConsultarServicio(true)}>Consultar mi solicitud</button></div>}
         {paso === 'servicios' && <div>{SERVICIOS.map(([grupo, lista]) => <div key={grupo}><b>{grupo}</b><div className="chips">{lista.map(x => <button key={x} className="chip" onClick={() => setServicio(x)}>{x}</button>)}</div></div>)}<button className="chip" onClick={empezar}>Volver al inicio</button></div>}
         {paso === 'tipo' && <div className="chips">{Object.values(tipos).map(t => <button key={t} className="chip" onClick={() => elegirTipo(t)}>{t}</button>)}<button className="chip" onClick={() => elegirTipo('')}>Cualquiera</button></div>}
         {paso === 'modalidad' && <div className="chips"><button className="chip" onClick={() => elegirModalidad('compra')}>Comprar</button><button className="chip" onClick={() => elegirModalidad('arriendo')}>Arrendar</button></div>}
@@ -176,7 +179,8 @@ export default function Asistente({ tipos }) {
       <div className="tarjeta tarjeta-pad"><h3>¿Ya tienes una cita?</h3><p style={{ fontSize: 14, color: 'var(--muted)', lineHeight: 1.55, marginBottom: 12 }}>Cámbiala o cancélala con el código que recibiste al confirmar tu cita.</p>
         <button className="btn sec block" onClick={() => setGestionar(true)}><KeyRound size={16}/> Gestionar mi cita</button></div>
     </aside>
-    {servicio && <SolicitarServicio key={servicio} servicio={servicio} onCerrar={() => setServicio('')}/>}
+    {ofrecer && <OfrecerInmueble onCerrar={() => setOfrecer(false)}/>}
+    {consultarServicio && <ConsultarServicio onCerrar={() => setConsultarServicio(false)}/>}{servicio && <SolicitarServicio key={servicio} servicio={servicio} onCerrar={() => setServicio('')}/>}
     {detalle && <DetalleInmueble p={detalle} tipo={tipoDe(detalle)} onCerrar={() => setDetalle(null)}/>}
     {gestionar && <Modal titulo="Gestiona tu cita" subtitulo="Reprograma o cancela con tu código" onCerrar={() => setGestionar(false)}><GestionarCita/></Modal>}
   </div></div>;

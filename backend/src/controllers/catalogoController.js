@@ -44,7 +44,7 @@ exports.historial = ejecutar(async (_req, res) => {
 });
 
 exports.consulta = ejecutar(async (req, res) => {
-  const [[p]] = await pool.execute('SELECT id_propiedad FROM propiedades WHERE id_propiedad = ?', [req.params.id]);
+  const [[p]] = await pool.execute("SELECT id_propiedad FROM propiedades WHERE id_propiedad = ? AND estado = 'disponible'", [req.params.id]);
   if (!p) throw fallo('Propiedad no encontrada', 404);
   await pool.execute('INSERT INTO consultas_propiedad (fk_propiedad) VALUES (?)', [req.params.id]);
   res.status(201).json({ success: true });

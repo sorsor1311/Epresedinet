@@ -1,6 +1,9 @@
+const { recibirPrivados } = require('../middlewares/subidaPrivada');
 /** /api/atencion: chat-bot, citas, calendario, asesores y reportes. */
 const router = require('express').Router();
 const servicios = require('../controllers/serviciosController');
+const ofertas = require('../controllers/ofertasController');
+const visitasServicios = require('../controllers/visitasServiciosController');
 const cat = require('../controllers/catalogoController');
 const cit = require('../controllers/citasController');
 const ase = require('../controllers/asesoresController');
@@ -10,9 +13,25 @@ const env = require('../config/env');
 const publico = limitar(env.limitePublico);
 
 // Públicas (cliente)
-router.post('/servicios', publico, servicios.crear);
-router.get('/servicios', ...soloAdmin, servicios.listar);
-router.patch('/servicios/:id', ...soloAdmin, servicios.estado);
+router.post('/servicios', publico, recibirPrivados, servicios.crear);
+router.post('/ofertas', publico, recibirPrivados, ofertas.crear);
+router.patch('/ofertas/:id/decision', ...soloAdmin, ofertas.decidir);
+router.post('/ofertas/:id/formalizar', ...soloAdmin, ofertas.formalizar);
+router.get('/ofertas/:id', ...gestion, ofertas.obtener);
+router.get('/ofertas/:id/archivos/:idArchivo/descargar', ...gestion, ofertas.descargarArchivo);
+router.get('/servicios', ...gestion, servicios.listar);
+router.post('/servicios/consulta', limitar(10), servicios.consultarPorCodigo);
+router.get('/servicios/:id/archivos', ...gestion, servicios.archivos);
+router.get('/servicios/:id/archivos/:idArchivo/descargar', ...gestion, servicios.descargarArchivo);
+router.get('/servicios/:id/historial', ...gestion, servicios.historial);
+router.get('/servicios/:id/visitas', ...gestion, visitasServicios.listar);
+router.get('/servicios/:id/visitas/disponibilidad', ...gestion, visitasServicios.disponibilidad);
+router.post('/servicios/:id/visitas', ...gestion, visitasServicios.programar);
+router.patch('/servicios/:id/visitas/:idVisita/reprogramar', ...gestion, visitasServicios.reprogramar);
+router.patch('/servicios/:id/visitas/:idVisita/cancelar', ...gestion, visitasServicios.cancelar);
+router.patch('/servicios/:id/visitas/:idVisita/finalizar', ...gestion, visitasServicios.finalizar);
+router.patch('/servicios/:id', ...gestion, servicios.estado);
+router.patch('/servicios/:id/asignar', ...soloAdmin, servicios.asignar);
 router.get('/zonas', cat.zonas);
 router.post('/buscar', publico, autenticacionOpcional, cat.buscar);
 router.get('/similares', publico, autenticacionOpcional, cat.similares);

@@ -7,7 +7,8 @@ const textoFecha = fecha => new Date(String(fecha).replace(' ', 'T').slice(0, 16
 /** Envía el correo (Resend) y deja siempre constancia en la tabla notificaciones (RF008, RF015). */
 async function notificar(destino, asunto, contenido, agente = null) {
   let enviada = false;
-  if (env.resend.apiKey && env.resend.from) {
+  if (env.resend.apiKey && env.resend.from &&
+      !/\.test$/i.test(String(destino).trim())) {
     try {
       const respuesta = await fetch('https://api.resend.com/emails', {
         method: 'POST',
